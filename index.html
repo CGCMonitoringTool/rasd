@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>أداة رصد المنشورات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm government work tool, precise and quick
+   IDEA: a monitoring log sheet: a search slip on top, a ledger of found posts below
+   PICTURE: the working tool itself: query builder with live query, then the ledger
+   COLOUR and TYPE: ink #10223a, sky #4fb3e8 band, orange #ff7a1a for the action; IBM Plex Sans Arabic
+   LAYOUT: one column on phone, two columns (builder | live query) above 900px, ledger full width */
+:root{color-scheme:light dark;--bg:light-dark(#f6f9fc,#0b1726);--card:light-dark(#fff,#12223a);--ink:light-dark(#10223a,#e8f0fa);--mute:light-dark(#5b6b80,#9fb0c6);--line:light-dark(#dbe4ee,#23375a);--sky:#4fb3e8;--acc:#ff7a1a;--band:light-dark(#10223a,#081120)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.top{background:var(--band);color:#fff;padding-bottom:clamp(56px,7vw,90px)}
+.top h1{margin:0;font-size:clamp(28px,4vw,42px);line-height:1.1;text-wrap:balance}
+.top p{margin:8px 0 0;color:#b9cde3;max-width:62ch}
+.wrap{max-width:1240px;margin:0 auto}
+.grid{display:grid;gap:18px;grid-template-columns:minmax(0,1fr);margin-top:calc(-1 * clamp(44px,6vw,74px))}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.4vw,26px);box-shadow:0 10px 30px -18px rgba(16,34,58,.35)}
+h2{margin:0 0 14px;font-size:20px}
+label{display:block;font-weight:500;margin:14px 0 6px}
+.hint{color:var(--mute);font-size:13px;font-weight:400}
+input[type=text],input[type=date],textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+textarea{min-height:110px;direction:ltr;text-align:left}
+input:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid var(--sky);outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;min-height:40px;cursor:pointer;background:var(--bg);font-size:15px}
+.chip input{width:18px;height:18px;accent-color:var(--sky)}
+.chip .x{border:0;background:none;color:var(--mute);cursor:pointer;font-size:18px;padding:0 2px}
+button,.btn{font:inherit;font-size:15px;font-weight:500;border-radius:10px;min-height:44px;padding:8px 16px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.go{background:var(--acc);border-color:var(--acc);color:#fff;font-size:17px;padding:10px 22px}
+.small{min-height:36px;padding:4px 12px;font-size:14px}
+.q{direction:ltr;text-align:left;background:var(--bg);border:1px dashed var(--line);border-radius:10px;padding:12px;font-family:ui-monospace,Consolas,monospace;font-size:14px;overflow-wrap:anywhere;margin:0 0 12px}
+.acc{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.acc span{direction:ltr}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 14px}
+.stat{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+.stat b{display:block;font-size:24px;line-height:1.2}
+.stat small{color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:start;vertical-align:middle}
+th{color:var(--mute);font-weight:500;font-size:14px}
+td.d{white-space:nowrap}td a{direction:ltr;color:var(--sky);overflow-wrap:anywhere}
+td input{min-height:38px;padding:6px 10px}
+td input.num{width:7.5em;direction:ltr;text-align:right}
+.stat.big{background:var(--band);color:#fff;border-color:var(--band)}.stat.big small{color:#b9cde3}
+tr.out td{background:light-dark(#fff3ea,#2a1c10)}
+.flag{color:var(--acc);font-size:13px;display:block}
+.empty{color:var(--mute);text-align:center;padding:26px 0}
+.toast{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:90vw;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;color:var(--mute)}.stack td:empty{display:none}.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>رصد منشورات حساباتنا عن أي جهة</h1>
+<p>اكتب اسم الجهة وحدد الفترة، والأداة تجهز لك بحث إكس المتقدم على حساباتنا الرسمية. بعدها الصق الروابط اللي تطلع لك، وتنظمها لك الأداة في سجل جاهز للتقرير.</p>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+<div class="grid">
+<section class="card" aria-labelledby="h-a">
+<h2 id="h-a">١. تفاصيل الرصد</h2>
+<label>الحسابات الرسمية</label>
+<div class="row" id="accs"></div>
+<div class="row" style="margin-top:8px"><input type="text" id="newAcc" placeholder="أضف حساب: مثل SPAgov" style="flex:1 1 180px;direction:ltr;text-align:left"><button id="addAcc">إضافة</button></div>
+
+<label for="name">اسم الجهة <span class="hint">(تقدر تكتب أكثر من صيغة وتفصل بينها بفاصلة)</span></label>
+<input type="text" id="name" placeholder="وزارة الصحة، الصحة">
+<label for="handle">حساب الجهة في إكس <span class="hint">(اختياري، عشان يطلع لك المنشورات اللي فيها منشن للجهة)</span></label>
+<input type="text" id="handle" placeholder="@SaudiMOH" style="direction:ltr;text-align:left">
+
+<label>الفترة</label>
+<div class="two"><div><span class="hint">من</span><input type="date" id="from"></div><div><span class="hint">إلى (تدخل في الفترة)</span><input type="date" id="to"></div></div>
+<div class="row" style="margin-top:8px" id="presets">
+<button class="small" data-p="7">آخر ٧ أيام</button><button class="small" data-p="30">آخر ٣٠ يوم</button><button class="small" data-p="m0">هذا الشهر</button><button class="small" data-p="m1">الشهر الماضي</button><button class="small" data-p="90">آخر ٣ أشهر</button>
+</div>
+
+<label>خيارات</label>
+<div class="row">
+<label class="chip" style="margin:0"><input type="checkbox" id="noRep" checked> استبعاد الردود</label>
+<label class="chip" style="margin:0"><input type="checkbox" id="rt"> تضمين إعادة التغريد</label>
+</div>
+</section>
+
+<section class="card" aria-labelledby="h-b">
+<h2 id="h-b">٢. افتح البحث في إكس</h2>
+<p class="q" id="query"></p>
+<div class="row" style="margin-bottom:6px"><a class="btn go" id="goAll" href="#" target="_blank" rel="noopener">ابحث في كل الحسابات</a><button id="copyQ">نسخ عبارة البحث</button></div>
+<p class="hint" style="margin:6px 0 4px">أو ابحث في كل حساب لحاله، يفيد لو كانت النتائج كثيرة:</p>
+<div id="perAcc"></div>
+<p class="hint" id="warn"></p>
+</section>
+</div>
+
+<section class="card" style="margin-top:18px" aria-labelledby="h-c">
+<h2 id="h-c">٣. سجل الرصد</h2>
+<label for="paste" style="margin-top:0">الصق روابط التغريدات هنا <span class="hint">(رابط أو أكثر، والتاريخ يطلع تلقائياً من الرابط نفسه)</span></label>
+<textarea id="paste" placeholder="https://x.com/CGCSaudi/status/..."></textarea>
+<p class="hint" style="margin:6px 0 0">بعد الإضافة، اكتب لكل منشور رقم الوصول (Views اللي تحت التغريدة)، ومشاهدات الفيديو إذا كان المنشور فيديو. تقدر تكتبها مثل ما تطلع في إكس: 12.5K أو 1.2M أو 3,400.</p>
+<div class="row" style="margin-top:10px"><button class="go" id="addLinks">أضف للسجل</button><button id="copyRep">نسخ نص التقرير</button><button id="copyTsv">نسخ كجدول لإكسل</button><button id="clear">مسح السجل</button></div>
+<div class="stats" id="stats"></div>
+<table class="stack"><thead><tr><th>#</th><th>الحساب</th><th>التاريخ</th><th>الرابط</th><th>الوصول</th><th>مشاهدات الفيديو</th><th>ملاحظة</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+</section>
+<p class="hint" style="margin-top:14px">ملاحظة: البحث يشتغل داخل إكس وأنت مسجل دخول، والأداة ما تقدر تسحب النتائج بنفسها. السجل محفوظ في هذا المتصفح بس، فانسخ التقرير قبل لا تمسح أو تغير الجهاز.</p>
+</div></main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>{
+const $=id=>document.getElementById(id);
+const DEF=['CGCSaudi','media_ksa','CICSaudi'];
+const load=(k,d)=>{try{const v=localStorage.getItem('rasd_'+k);return v?JSON.parse(v):d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem('rasd_'+k,JSON.stringify(v))}catch(e){}};
+let accs=load('accs',DEF.map(h=>({h,on:true})));
+let log=load('log',[]);
+const f=load('form',{});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),1800)};
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const addDay=s=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+1);return iso(d)};
+const riyadh=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ms));
+const idDate=id=>{try{return Number((BigInt(id)>>22n)+1288834974657n)}catch(e){return 0}};
+const copy=async(txt,msg)=>{try{await navigator.clipboard.writeText(txt);toast(msg)}catch(e){const a=document.createElement('textarea');a.value=txt;document.body.appendChild(a);a.select();try{document.execCommand('copy');toast(msg)}catch(_){toast('ما قدرت أنسخ، انسخ يدوياً')}a.remove()}};
+
+['name','handle','from','to'].forEach(k=>{if(f[k])$(k).value=f[k]});
+if(f.noRep===false)$('noRep').checked=false;if(f.rt)$('rt').checked=true;
+if(!$('from').value){const t=new Date(),s=new Date();s.setDate(t.getDate()-29);$('from').value=iso(s);$('to').value=iso(t)}
+
+const terms=()=>{const n=$('name').value.split(/[،,]/).map(s=>s.trim()).filter(Boolean).map(s=>s.includes(' ')?'"'+s+'"':s);let h=$('handle').value.trim();if(h){h=h.replace(/^.*x\.com\//,'').replace(/^@?/,'@');n.push(h)}return n};
+const build=froms=>{const t=terms();const p=[];p.push(froms.length>1?'('+froms.map(h=>'from:'+h).join(' OR ')+')':'from:'+froms[0]);if(t.length)p.push(t.length>1?'('+t.join(' OR ')+')':t[0]);const a=$('from').value,b=$('to').value;if(a)p.push('since:'+a);if(b)p.push('until:'+addDay(b));if($('noRep').checked)p.push('-filter:replies');if($('rt').checked)p.push('include:nativeretweets');return p.join(' ')};
+const url=q=>'https://x.com/search?q='+encodeURIComponent(q)+'&src=typed_query&f=live';
+
+const renderAccs=()=>{$('accs').innerHTML=accs.map((a,i)=>`<label class="chip"><input type="checkbox" data-i="${i}" ${a.on?'checked':''}><span dir="ltr">@${esc(a.h)}</span>${DEF.includes(a.h)?'':`<button class="x" data-del="${i}" aria-label="حذف">×</button>`}</label>`).join('')};
+const update=()=>{const on=accs.filter(a=>a.on).map(a=>a.h);save('accs',accs);save('form',{name:$('name').value,handle:$('handle').value,from:$('from').value,to:$('to').value,noRep:$('noRep').checked,rt:$('rt').checked});
+ if(!on.length){$('query').textContent='اختر حساب واحد على الأقل';$('goAll').removeAttribute('href');$('perAcc').innerHTML='';return}
+ const q=build(on);$('query').textContent=q;$('goAll').href=url(q);
+ $('perAcc').innerHTML=on.map(h=>`<div class="acc"><span>@${esc(h)}</span><a class="btn small" href="${esc(url(build([h])))}" target="_blank" rel="noopener">افتح البحث</a></div>`).join('');
+ $('warn').textContent=terms().length?'':'اكتب اسم الجهة أو حسابها عشان يكون البحث عنها.'};
+
+const num=s=>{if(s==null)return null;let t=String(s).trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/[,،٬\s]/g,'');if(!t)return null;let m=1;
+ if(/(k|ألف|الف|آلاف|الاف)$/i.test(t))m=1e3;else if(/(m|مليون|ملايين)$/i.test(t))m=1e6;else if(/(b|مليار)$/i.test(t))m=1e9;
+ const v=parseFloat(t.replace(/[^\d.]/g,''));return isNaN(v)?null:Math.round(v*m)};
+const fmt=n=>n>=1e6?(n/1e6).toFixed(n>=1e7?1:2).replace(/\.?0+$/,'')+' مليون':n>=1e3?(n/1e3).toFixed(n>=1e5?0:1).replace(/\.0$/,'')+' ألف':String(n);
+const fmtFull=n=>n.toLocaleString('en-US');
+const totals=()=>{let reach=0,vv=0,vids=0,miss=0;log.forEach(r=>{const a=num(r.reach),b=num(r.vv);if(a!=null)reach+=a;else miss++;if(b!=null){vv+=b;vids++}});return{reach,vv,vids,miss}};
+const inRange=ms=>{const d=riyadh(ms),a=$('from').value,b=$('to').value;return(!a||d>=a)&&(!b||d<=b)};
+const renderLog=()=>{save('log',log);log.sort((x,y)=>x.ms-y.ms);
+ const by={};log.forEach(r=>by[r.acc]=(by[r.acc]||0)+1);
+ renderStats(by);
+ $('rows').innerHTML=log.length?log.map((r,i)=>{const out=!inRange(r.ms);return`<tr class="${out?'out':''}"><td>${i+1}</td><td dir="ltr">@${esc(r.acc)}</td><td class="d">${riyadh(r.ms)}${out?'<span class="flag">خارج الفترة</span>':''}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace('https://',''))}</a></td><td><input type="text" class="num" inputmode="decimal" data-f="reach" data-i="${i}" value="${esc(r.reach||'')}" placeholder="12.5K"></td><td><input type="text" class="num" inputmode="decimal" data-f="vv" data-i="${i}" value="${esc(r.vv||'')}" placeholder="إذا فيديو"></td><td><input type="text" data-f="note" data-i="${i}" value="${esc(r.note||'')}" placeholder="مثل: خبر، إنفوجرافيك"></td><td><button class="small" data-rm="${i}" aria-label="حذف">حذف</button></td></tr>`}).join(''):'<tr><td colspan="8" class="empty">السجل فاضي. افتح البحث، وانسخ روابط التغريدات اللي تخص الجهة، والصقها فوق.</td></tr>'};
+
+$('accs').addEventListener('change',e=>{const i=e.target.dataset.i;if(i!==undefined){accs[i].on=e.target.checked;update()}});
+$('accs').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!==undefined){e.preventDefault();accs.splice(d,1);renderAccs();update()}});
+$('addAcc').addEventListener('click',()=>{const h=$('newAcc').value.trim().replace(/^.*x\.com\//,'').replace(/^@/,'').replace(/[^A-Za-z0-9_]/g,'');if(!h)return;if(!accs.some(a=>a.h.toLowerCase()===h.toLowerCase()))accs.push({h,on:true});$('newAcc').value='';renderAccs();update()});
+['name','handle','from','to','noRep','rt'].forEach(k=>$(k).addEventListener('input',()=>{update();renderLog()}));
+$('presets').addEventListener('click',e=>{const p=e.target.dataset.p;if(!p)return;const t=new Date();let a,b=new Date();
+ if(p==='m0'){a=new Date(t.getFullYear(),t.getMonth(),1)}else if(p==='m1'){a=new Date(t.getFullYear(),t.getMonth()-1,1);b=new Date(t.getFullYear(),t.getMonth(),0)}else{a=new Date();a.setDate(t.getDate()-(+p-1))}
+ $('from').value=iso(a);$('to').value=iso(b);update();renderLog()});
+$('copyQ').addEventListener('click',()=>copy($('query').textContent,'تم نسخ عبارة البحث'));
+
+$('addLinks').addEventListener('click',()=>{const re=/(?:x|twitter)\.com\/([A-Za-z0-9_]+)\/status(?:es)?\/(\d+)/gi;let m,n=0,dup=0;const txt=$('paste').value;
+ while((m=re.exec(txt))){const id=m[2];if(log.some(r=>r.id===id)){dup++;continue}log.push({id,acc:m[1],ms:idDate(id),url:`https://x.com/${m[1]}/status/${id}`,note:''});n++}
+ $('paste').value='';renderLog();toast(n?`أضيف ${n} رابط`+(dup?`، وتجاهلت ${dup} مكرر`:''):(dup?'الروابط موجودة من قبل':'ما لقيت روابط تغريدات'))});
+function renderStats(by){if(!by){by={};log.forEach(r=>by[r.acc]=(by[r.acc]||0)+1)}
+ if(!log.length){$('stats').innerHTML='';return}const t=totals();
+ $('stats').innerHTML=`<div class="stat big"><b>${log.length}</b><small>إجمالي المنشورات</small></div><div class="stat big"><b>${fmt(t.reach)}</b><small>إجمالي الوصول${t.miss?` (ناقص ${t.miss})`:''}</small></div><div class="stat big"><b>${fmt(t.vv)}</b><small>إجمالي المشاهدة (${t.vids} فيديو)</small></div>`+Object.entries(by).map(([k,v])=>`<div class="stat"><b>${v}</b><small dir="ltr">@${esc(k)}</small></div>`).join('')}
+$('rows').addEventListener('input',e=>{const i=e.target.dataset.i,k=e.target.dataset.f;if(i!==undefined&&k){log[i][k]=e.target.value;save('log',log);if(k!=='note')renderStats()}});
+$('rows').addEventListener('click',e=>{const i=e.target.dataset.rm;if(i!==undefined){log.splice(i,1);renderLog()}});
+let armed=false;$('clear').addEventListener('click',()=>{if(!log.length)return;if(!armed){armed=true;$('clear').textContent='اضغط مرة ثانية للتأكيد';setTimeout(()=>{armed=false;$('clear').textContent='مسح السجل'},3000);return}log=[];armed=false;$('clear').textContent='مسح السجل';renderLog();toast('تم مسح السجل')});
+
+const fmtD=s=>s.split('-').reverse().join('/');
+$('copyRep').addEventListener('click',()=>{if(!log.length)return toast('السجل فاضي');const nm=$('name').value.split(/[،,]/)[0].trim()||'الجهة';const by={};log.forEach(r=>by[r.acc]=(by[r.acc]||0)+1);const T=totals();
+ const lines=[`رصد منشورات الحسابات الرسمية عن ${nm}`,`الفترة: من ${fmtD($('from').value)} إلى ${fmtD($('to').value)}`,`إجمالي المنشورات: ${log.length}`,`إجمالي الوصول: ${fmtFull(T.reach)} (${fmt(T.reach)})`+(T.miss?` — ${T.miss} منشور بدون رقم`:''),`إجمالي المشاهدة: ${fmtFull(T.vv)} (${fmt(T.vv)}) — ${T.vids} فيديو`,'','حسب الحساب:',...Object.entries(by).map(([k,v])=>`- @${k}: ${v}`),'','الروابط:',...log.map((r,i)=>{const a=num(r.reach),b=num(r.vv);return`${i+1}. ${fmtD(riyadh(r.ms))} | @${r.acc}${r.note?' | '+r.note:''}${a!=null?' | الوصول: '+fmtFull(a):''}${b!=null?' | المشاهدة: '+fmtFull(b):''}\n${r.url}`})];
+ copy(lines.join('\n'),'تم نسخ نص التقرير')});
+$('copyTsv').addEventListener('click',()=>{if(!log.length)return toast('السجل فاضي');const T=totals();copy(['#\tالحساب\tالتاريخ\tالرابط\tالوصول\tمشاهدات الفيديو\tملاحظة',...log.map((r,i)=>[i+1,'@'+r.acc,riyadh(r.ms),r.url,num(r.reach)??'',num(r.vv)??'',(r.note||'').replace(/\t/g,' ')].join('\t')),['','الإجمالي',log.length+' منشور','',T.reach,T.vv,''].join('\t')].join('\n'),'تم النسخ، الصقه في إكسل')});
+
+renderAccs();update();renderLog();
+}</script>
+</body>
+</html>
