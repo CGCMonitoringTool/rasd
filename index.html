@@ -54,6 +54,8 @@ td input.num{width:7.5em;direction:ltr;text-align:right}
 .stat.big{background:var(--band);color:#fff;border-color:var(--band)}.stat.big small{color:#b9cde3}
 tr.out td{background:light-dark(#fff3ea,#2a1c10)}
 .flag{color:var(--acc);font-size:13px;display:block}
+.st{display:block;font-size:12px;color:var(--mute);margin-top:3px}.st.ok{color:#2e9e6a}.st.bad{color:var(--acc)}
+.vid{display:inline-block;font-size:12px;background:var(--sky);color:#fff;border-radius:6px;padding:0 6px;margin-inline-start:6px}
 .empty{color:var(--mute);text-align:center;padding:26px 0}
 .toast{position:fixed;inset-inline:0;bottom:18px;margin:auto;width:max-content;max-width:90vw;background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none}
 .toast.on{opacity:1}
@@ -106,14 +108,15 @@ tr.out td{background:light-dark(#fff3ea,#2a1c10)}
 
 <section class="card" style="margin-top:18px" aria-labelledby="h-c">
 <h2 id="h-c">٣. سجل الرصد</h2>
-<label for="paste" style="margin-top:0">الصق روابط التغريدات هنا <span class="hint">(رابط أو أكثر، والتاريخ يطلع تلقائياً من الرابط نفسه)</span></label>
+<label for="paste" style="margin-top:0">الصق روابط التغريدات هنا <span class="hint">(رابط أو أكثر، تنضاف وتنجاب أرقامها أول ما تلصقها)</span></label>
 <textarea id="paste" placeholder="https://x.com/CGCSaudi/status/..."></textarea>
-<p class="hint" style="margin:6px 0 0">بعد الإضافة، اكتب لكل منشور رقم الوصول (Views اللي تحت التغريدة)، ومشاهدات الفيديو إذا كان المنشور فيديو. تقدر تكتبها مثل ما تطلع في إكس: 12.5K أو 1.2M أو 3,400.</p>
-<div class="row" style="margin-top:10px"><button class="go" id="addLinks">أضف للسجل</button><button id="copyRep">نسخ نص التقرير</button><button id="copyTsv">نسخ كجدول لإكسل</button><button id="clear">مسح السجل</button></div>
+<p class="hint" style="margin:6px 0 0">الأرقام تنجاب تلقائياً بعد الإضافة: رقم Views يروح لخانة <b>الوصول</b>، وإذا كان المنشور فيديو يروح لخانة <b>المشاهدة</b>. تقدر تعدل أي رقم بيدك، واكتب نوع المنشور في الملاحظة.</p>
+<div class="row" style="margin-top:10px"><button class="go" id="addLinks">أضف للسجل</button><button id="refresh">تحديث الأرقام</button><button id="copyRep">نسخ نص التقرير</button><button id="copyTsv">نسخ كجدول لإكسل</button><button id="clear">مسح السجل</button></div>
+<p class="hint" id="fetchMsg" role="status" style="margin:8px 0 0"></p>
 <div class="stats" id="stats"></div>
-<table class="stack"><thead><tr><th>#</th><th>الحساب</th><th>التاريخ</th><th>الرابط</th><th>الوصول</th><th>مشاهدات الفيديو</th><th>ملاحظة</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<table class="stack"><thead><tr><th>#</th><th>الحساب</th><th>التاريخ</th><th>الرابط</th><th>الوصول</th><th>المشاهدة (فيديو)</th><th>ملاحظة</th><th></th></tr></thead><tbody id="rows"></tbody></table>
 </section>
-<p class="hint" style="margin-top:14px">ملاحظة: البحث يشتغل داخل إكس وأنت مسجل دخول، والأداة ما تقدر تسحب النتائج بنفسها. السجل محفوظ في هذا المتصفح بس، فانسخ التقرير قبل لا تمسح أو تغير الجهاز.</p>
+<p class="hint" style="margin-top:14px">ملاحظة: البحث يشتغل داخل إكس وأنت مسجل دخول. أرقام المشاهدات تنجاب من خدمة FxTwitter العامة المجانية، وهي غير رسمية وممكن تتأخر أو توقف أحياناً، وقتها اكتب الرقم بيدك. السجل محفوظ في هذا المتصفح بس، فانسخ التقرير قبل لا تمسح أو تغير الجهاز.</p>
 </div></main>
 <div class="toast" id="toast" role="status"></div>
 
@@ -153,12 +156,12 @@ const num=s=>{if(s==null)return null;let t=String(s).trim().replace(/[٠-٩]/g,d
  const v=parseFloat(t.replace(/[^\d.]/g,''));return isNaN(v)?null:Math.round(v*m)};
 const fmt=n=>n>=1e6?(n/1e6).toFixed(n>=1e7?1:2).replace(/\.?0+$/,'')+' مليون':n>=1e3?(n/1e3).toFixed(n>=1e5?0:1).replace(/\.0$/,'')+' ألف':String(n);
 const fmtFull=n=>n.toLocaleString('en-US');
-const totals=()=>{let reach=0,vv=0,vids=0,miss=0;log.forEach(r=>{const a=num(r.reach),b=num(r.vv);if(a!=null)reach+=a;else miss++;if(b!=null){vv+=b;vids++}});return{reach,vv,vids,miss}};
+const totals=()=>{let reach=0,vv=0,vids=0,miss=0;log.forEach(r=>{const a=num(r.reach),b=num(r.vv);if(a!=null)reach+=a;if(b!=null){vv+=b;vids++}if(a==null&&b==null)miss++});return{reach,vv,vids,miss}};
 const inRange=ms=>{const d=riyadh(ms),a=$('from').value,b=$('to').value;return(!a||d>=a)&&(!b||d<=b)};
 const renderLog=()=>{save('log',log);log.sort((x,y)=>x.ms-y.ms);
  const by={};log.forEach(r=>by[r.acc]=(by[r.acc]||0)+1);
  renderStats(by);
- $('rows').innerHTML=log.length?log.map((r,i)=>{const out=!inRange(r.ms);return`<tr class="${out?'out':''}"><td>${i+1}</td><td dir="ltr">@${esc(r.acc)}</td><td class="d">${riyadh(r.ms)}${out?'<span class="flag">خارج الفترة</span>':''}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace('https://',''))}</a></td><td><input type="text" class="num" inputmode="decimal" data-f="reach" data-i="${i}" value="${esc(r.reach||'')}" placeholder="12.5K"></td><td><input type="text" class="num" inputmode="decimal" data-f="vv" data-i="${i}" value="${esc(r.vv||'')}" placeholder="إذا فيديو"></td><td><input type="text" data-f="note" data-i="${i}" value="${esc(r.note||'')}" placeholder="مثل: خبر، إنفوجرافيك"></td><td><button class="small" data-rm="${i}" aria-label="حذف">حذف</button></td></tr>`}).join(''):'<tr><td colspan="8" class="empty">السجل فاضي. افتح البحث، وانسخ روابط التغريدات اللي تخص الجهة، والصقها فوق.</td></tr>'};
+ $('rows').innerHTML=log.length?log.map((r,i)=>{const out=!inRange(r.ms);return`<tr class="${out?'out':''}"><td>${i+1}</td><td dir="ltr">@${esc(r.acc)}</td><td class="d">${riyadh(r.ms)}${out?'<span class="flag">خارج الفترة</span>':''}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace('https://',''))}</a>${r.video?'<span class="vid">فيديو</span>':''}${stLine(r)}</td><td><input type="text" class="num" inputmode="decimal" data-f="reach" data-i="${i}" value="${esc(r.reach??'')}" placeholder="${r.video?'—':'12.5K'}"></td><td><input type="text" class="num" inputmode="decimal" data-f="vv" data-i="${i}" value="${esc(r.vv??'')}" placeholder="${r.video?'':'—'}"></td><td><input type="text" data-f="note" data-i="${i}" value="${esc(r.note||'')}" placeholder="مثل: خبر، إنفوجرافيك"></td><td><button class="small" data-rm="${i}" aria-label="حذف">حذف</button></td></tr>`}).join(''):'<tr><td colspan="8" class="empty">السجل فاضي. افتح البحث، وانسخ روابط التغريدات اللي تخص الجهة، والصقها فوق.</td></tr>'};
 
 $('accs').addEventListener('change',e=>{const i=e.target.dataset.i;if(i!==undefined){accs[i].on=e.target.checked;update()}});
 $('accs').addEventListener('click',e=>{const d=e.target.dataset.del;if(d!==undefined){e.preventDefault();accs.splice(d,1);renderAccs();update()}});
@@ -171,11 +174,46 @@ $('copyQ').addEventListener('click',()=>copy($('query').textContent,'تم نسخ
 
 $('addLinks').addEventListener('click',()=>{const re=/(?:x|twitter)\.com\/([A-Za-z0-9_]+)\/status(?:es)?\/(\d+)/gi;let m,n=0,dup=0;const txt=$('paste').value;
  while((m=re.exec(txt))){const id=m[2];if(log.some(r=>r.id===id)){dup++;continue}log.push({id,acc:m[1],ms:idDate(id),url:`https://x.com/${m[1]}/status/${id}`,note:''});n++}
- $('paste').value='';renderLog();toast(n?`أضيف ${n} رابط`+(dup?`، وتجاهلت ${dup} مكرر`:''):(dup?'الروابط موجودة من قبل':'ما لقيت روابط تغريدات'))});
+ $('paste').value='';renderLog();toast(n?`أضيف ${n} رابط`+(dup?`، وتجاهلت ${dup} مكرر`:''):(dup?'الروابط موجودة من قبل':'ما لقيت روابط تغريدات'));
+ fetchAll(log.filter(r=>!r.at))});
+$('refresh').addEventListener('click',()=>{if(!log.length)return toast('السجل فاضي');fetchAll(log,true)});
+
+/* auto numbers: public FxTwitter API (no key). Views -> reach, or -> vv when the post has a video */
+function stLine(r){if(r.busy)return'<span class="st">جاري جلب الأرقام…</span>';if(r.err)return`<span class="st bad">${esc(r.err)}، اكتب الرقم بيدك</span>`;if(r.at)return`<span class="st ok">تلقائي · ${new Date(r.at).toLocaleDateString('en-GB')}</span>`;return''}
+/* several mirrors of the same public data; the first one that answers wins and is remembered */
+const SRC=[id=>`https://api.fxtwitter.com/2/status/${id}`,id=>`https://api.fixupx.com/2/status/${id}`,id=>`https://api.fxtwitter.com/status/${id}`,id=>`https://api.fixupx.com/status/${id}`,id=>`https://api.vxtwitter.com/Twitter/status/${id}`];
+let best=load('src',0);
+const tget=async u=>{const c=new AbortController();const t=setTimeout(()=>c.abort(),9000);try{return await fetch(u,{signal:c.signal})}finally{clearTimeout(t)}};
+async function getPost(id){let last='',gone=false;const order=[best,...SRC.keys()].filter((v,i,a)=>a.indexOf(v)===i);
+ for(const k of order){try{const res=await tget(SRC[k](id));const d=await res.json().catch(()=>null);
+  let p=d&&(d.status||d.tweet);if(!p&&d&&('views' in d||'mediaURLs' in d))p={views:d.views,media:{videos:(d.media_extended||[]).filter(m=>m.type==='video')}};
+  if(p&&typeof p==='object'){if(best!==k){best=k;save('src',k)}return p}
+  if(d&&(d.code==404||res.status==404))gone=true;last='ما انجابت الأرقام'}catch(e){last='تعذر الاتصال'}}
+ throw new Error(gone?'المنشور محذوف أو خاص':last)}
+const isVideo=p=>{const m=p.media||{};return(m.videos||[]).some(v=>v.type!=='gif')||(m.all||[]).some(v=>v.type==='video')||(m.external&&m.external.type==='video')};
+async function fetchOne(r,force){r.busy=true;r.err='';
+ try{const p=await getPost(r.id);const v=typeof p.views==='number'?p.views:null;r.video=isVideo(p);
+  if(v==null){r.err='إكس ما يعرض رقم المشاهدات لهذا المنشور'}
+  else if(r.video){if(force||r.vvAuto||r.vv==null||r.vv===''){r.vv=String(v);r.vvAuto=true}if(r.reachAuto){r.reach='';r.reachAuto=false}}
+  else{if(force||r.reachAuto||r.reach==null||r.reach===''){r.reach=String(v);r.reachAuto=true}}
+  r.at=Date.now()}
+ catch(e){r.err=e.message||'ما انجابت الأرقام'}
+ r.busy=false}
+let running=false;
+async function fetchAll(list,force){if(!list.length)return;if(running)return toast('الجلب شغال، انتظر شوي');running=true;
+ list.forEach(r=>{r.busy=true});renderLog();let done=0,bad=0;const q=[...list];
+ const msg=()=>$('fetchMsg').textContent=`جاري جلب الأرقام: ${done} من ${list.length}`;msg();
+ const worker=async()=>{while(q.length){const r=q.shift();await fetchOne(r,force);done++;if(r.err)bad++;msg();renderLog()}};
+ await Promise.all([worker(),worker(),worker()]);running=false;save('log',log);renderLog();
+ const net=list.filter(r=>r.err==='تعذر الاتصال').length;
+ $('fetchMsg').textContent=net&&net===done?'الأداة ما قدرت توصل لخدمة الأرقام. تأكد إنك فاتحها من رابط github.io، وإذا كنت على شبكة العمل جرب بيانات الجوال.':bad?`انجابت أرقام ${done-bad} منشور، و${bad} ما انجابت، اكتبها بيدك.`:`تم جلب أرقام ${done} منشور.`}
+/* add links as soon as they are pasted */
+let pt;$('paste').addEventListener('input',()=>{clearTimeout(pt);pt=setTimeout(()=>{if(/(?:x|twitter)\.com\/[A-Za-z0-9_]+\/status(?:es)?\/\d+/i.test($('paste').value))$('addLinks').click()},500)});
+if(!/github\.io$/.test(location.hostname))$('fetchMsg').textContent='تنبيه: جلب الأرقام التلقائي يشتغل لما تفتح الأداة من رابط github.io.';
 function renderStats(by){if(!by){by={};log.forEach(r=>by[r.acc]=(by[r.acc]||0)+1)}
  if(!log.length){$('stats').innerHTML='';return}const t=totals();
- $('stats').innerHTML=`<div class="stat big"><b>${log.length}</b><small>إجمالي المنشورات</small></div><div class="stat big"><b>${fmt(t.reach)}</b><small>إجمالي الوصول${t.miss?` (ناقص ${t.miss})`:''}</small></div><div class="stat big"><b>${fmt(t.vv)}</b><small>إجمالي المشاهدة (${t.vids} فيديو)</small></div>`+Object.entries(by).map(([k,v])=>`<div class="stat"><b>${v}</b><small dir="ltr">@${esc(k)}</small></div>`).join('')}
-$('rows').addEventListener('input',e=>{const i=e.target.dataset.i,k=e.target.dataset.f;if(i!==undefined&&k){log[i][k]=e.target.value;save('log',log);if(k!=='note')renderStats()}});
+ $('stats').innerHTML=`<div class="stat big"><b>${log.length}</b><small>إجمالي المنشورات</small></div><div class="stat big"><b>${fmt(t.reach)}</b><small>إجمالي الوصول${t.miss?` (${t.miss} بدون رقم)`:''}</small></div><div class="stat big"><b>${fmt(t.vv)}</b><small>إجمالي المشاهدة (${t.vids} فيديو)</small></div>`+Object.entries(by).map(([k,v])=>`<div class="stat"><b>${v}</b><small dir="ltr">@${esc(k)}</small></div>`).join('')}
+$('rows').addEventListener('input',e=>{const i=e.target.dataset.i,k=e.target.dataset.f;if(i!==undefined&&k){log[i][k]=e.target.value;if(k==='reach')log[i].reachAuto=false;if(k==='vv')log[i].vvAuto=false;save('log',log);if(k!=='note')renderStats()}});
 $('rows').addEventListener('click',e=>{const i=e.target.dataset.rm;if(i!==undefined){log.splice(i,1);renderLog()}});
 let armed=false;$('clear').addEventListener('click',()=>{if(!log.length)return;if(!armed){armed=true;$('clear').textContent='اضغط مرة ثانية للتأكيد';setTimeout(()=>{armed=false;$('clear').textContent='مسح السجل'},3000);return}log=[];armed=false;$('clear').textContent='مسح السجل';renderLog();toast('تم مسح السجل')});
 
@@ -185,7 +223,9 @@ $('copyRep').addEventListener('click',()=>{if(!log.length)return toast('السج
  copy(lines.join('\n'),'تم نسخ نص التقرير')});
 $('copyTsv').addEventListener('click',()=>{if(!log.length)return toast('السجل فاضي');const T=totals();copy(['#\tالحساب\tالتاريخ\tالرابط\tالوصول\tمشاهدات الفيديو\tملاحظة',...log.map((r,i)=>[i+1,'@'+r.acc,riyadh(r.ms),r.url,num(r.reach)??'',num(r.vv)??'',(r.note||'').replace(/\t/g,' ')].join('\t')),['','الإجمالي',log.length+' منشور','',T.reach,T.vv,''].join('\t')].join('\n'),'تم النسخ، الصقه في إكسل')});
 
+log.forEach(r=>{r.busy=false});
 renderAccs();update();renderLog();
+fetchAll(log.filter(r=>!r.at&&!r.err));
 }</script>
 </body>
 </html>
