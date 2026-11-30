@@ -27,6 +27,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans
 h2{margin:0 0 14px;font-size:20px}
 label{display:block;font-weight:500;margin:14px 0 6px}
 .hint{color:var(--mute);font-size:13px;font-weight:400}
+select{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px;direction:ltr;min-width:160px}
+button:disabled{opacity:.6;cursor:wait}
 input[type=text],input[type=date],textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
 textarea{min-height:110px;direction:ltr;text-align:left}
 input:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid var(--sky);outline-offset:1px}
@@ -105,6 +107,14 @@ tr.out td{background:light-dark(#fff3ea,#2a1c10)}
 <p class="hint" id="warn"></p>
 </section>
 </div>
+
+<section class="card" style="margin-top:18px" aria-labelledby="h-s">
+<h2 id="h-s">إحصائيات حساب خلال الفترة</h2>
+<p class="hint" style="margin:0 0 10px">تحسب كل منشورات الحساب في الفترة اللي حددتها فوق، بدون الردود وإعادة التغريد، وبدون ما تلصق روابط.</p>
+<div class="row"><select id="sAcc" aria-label="الحساب"></select><button class="go" id="sRun">احسب</button><button id="sCopy" hidden>نسخ النتيجة</button><button id="sAdd" hidden>أضف المنشورات للسجل</button></div>
+<p class="hint" id="sMsg" role="status" style="margin:8px 0 0"></p>
+<div class="stats" id="sOut"></div>
+</section>
 
 <section class="card" style="margin-top:18px" aria-labelledby="h-c">
 <h2 id="h-c">٣. سجل الرصد</h2>
@@ -223,8 +233,45 @@ $('copyRep').addEventListener('click',()=>{if(!log.length)return toast('السج
  copy(lines.join('\n'),'تم نسخ نص التقرير')});
 $('copyTsv').addEventListener('click',()=>{if(!log.length)return toast('السجل فاضي');const T=totals();copy(['#\tالحساب\tالتاريخ\tالرابط\tالوصول\tمشاهدات الفيديو\tملاحظة',...log.map((r,i)=>[i+1,'@'+r.acc,riyadh(r.ms),r.url,num(r.reach)??'',num(r.vv)??'',(r.note||'').replace(/\t/g,' ')].join('\t')),['','الإجمالي',log.length+' منشور','',T.reach,T.vv,''].join('\t')].join('\n'),'تم النسخ، الصقه في إكسل')});
 
+/* whole-account stats for the period: reads the account timeline page by page */
+const HOSTS=['https://api.fxtwitter.com','https://api.fixupx.com'];
+let sRes=null;
+const fillSel=()=>{const v=$('sAcc').value;$('sAcc').innerHTML=accs.map(a=>`<option value="${esc(a.h)}">@${esc(a.h)}</option>`).join('');if(v)$('sAcc').value=v};
+async function getList(path){let last;for(const h of HOSTS){try{const r=await tget(h+path);if(r.status===204)return{results:[],cursor:{}};const d=await r.json();if(d&&Array.isArray(d.results))return d;last=new Error('bad')}catch(e){last=e}}throw last||new Error('x')}
+$('sRun').addEventListener('click',async()=>{
+ const h=$('sAcc').value,a=$('from').value,b=$('to').value;if(!h||!a||!b)return toast('حدد الحساب والفترة');
+ const fromMs=new Date(a+'T00:00:00+03:00').getTime(),toMs=new Date(addDay(b)+'T00:00:00+03:00').getTime();
+ $('sRun').disabled=true;$('sOut').innerHTML='';$('sAdd').hidden=$('sCopy').hidden=true;sRes=null;
+ const posts=[];let cursor='',pages=0,oldest=Infinity,stop=false,fail='';
+ try{
+  while(!stop&&pages<40){pages++;
+   $('sMsg').textContent=`جاري قراءة منشورات @${h}… الصفحة ${pages}، لقيت ${posts.length} منشور في الفترة`;
+   const d=await getList(`/2/profile/${encodeURIComponent(h)}/statuses?count=100`+(cursor?`&cursor=${encodeURIComponent(cursor)}`:''));
+   const list=d.results||[];let idx=0;
+   for(const p of list){for(const s of(p.type==='thread'?(p.statuses||[]):[p])){const t=(s.created_timestamp||0)*1000;const first=pages===1&&idx++===0;if(!t)continue;
+     if(!first&&t<oldest)oldest=t;
+     const own=((s.author&&s.author.screen_name)||'').toLowerCase()===h.toLowerCase();
+     const rp=s.reposted_by&&s.reposted_by.screen_name,reply=s.replying_to&&(s.replying_to.status||s.replying_to.screen_name);
+     if(!own||rp||reply)continue;
+     if(t>=fromMs&&t<toMs&&!posts.some(x=>x.id===s.id))posts.push(s)}}
+   const nx=d.cursor&&d.cursor.bottom;
+   if(!list.length||!nx||nx===cursor||oldest<fromMs)stop=true;cursor=nx}
+ }catch(e){fail='تعذر الاتصال بخدمة الأرقام'}
+ $('sRun').disabled=false;
+ if(fail&&!posts.length){$('sMsg').textContent=fail+'. تأكد إنك فاتح الأداة من رابط github.io، وإذا كنت على شبكة العمل جرب بيانات الجوال.';return}
+ const vids=posts.filter(isVideo),sum=x=>x.reduce((n,s)=>n+(typeof s.views==='number'?s.views:0),0);
+ sRes={h,a,b,posts,vids,reach:sum(posts),vv:sum(vids),noV:posts.filter(s=>typeof s.views!=='number').length};
+ $('sOut').innerHTML=`<div class="stat big"><b>${posts.length}</b><small>عدد المنشورات</small></div><div class="stat big"><b>${fmt(sRes.reach)}</b><small>إجمالي الوصول (كل المنشورات)</small></div><div class="stat big"><b>${fmt(sRes.vv)}</b><small>إجمالي مشاهدات الفيديو (${vids.length} فيديو)</small></div>`;
+ const partial=fail||(!stop)||(oldest>fromMs&&posts.length);
+ $('sMsg').textContent=(partial?'تنبيه: الخدمة ما رجعت كل منشورات الفترة، فالأرقام ممكن تكون ناقصة. قارن العدد مع صفحة الحساب في إكس. ':'')+(sRes.noV?`${sRes.noV} منشور بدون رقم مشاهدات. `:'')+`الأرقام وقت الحساب ${new Date().toLocaleString('en-GB',{timeZone:'Asia/Riyadh'})}.`;
+ $('sAdd').hidden=$('sCopy').hidden=!posts.length});
+$('sCopy').addEventListener('click',()=>{if(!sRes)return;const r=sRes;copy([`إحصائيات حساب @${r.h} في إكس`,`الفترة: من ${fmtD(r.a)} إلى ${fmtD(r.b)}`,`عدد المنشورات: ${r.posts.length} (منها ${r.vids.length} فيديو)`,`إجمالي الوصول: ${fmtFull(r.reach)} (${fmt(r.reach)})`,`إجمالي مشاهدات الفيديو: ${fmtFull(r.vv)} (${fmt(r.vv)})`].join('\n'),'تم نسخ النتيجة')});
+$('sAdd').addEventListener('click',()=>{if(!sRes)return;let n=0;for(const s of sRes.posts){const id=String(s.id);if(log.some(r=>r.id===id))continue;const v=typeof s.views==='number'?String(s.views):'',vid=isVideo(s);
+ log.push({id,acc:sRes.h,ms:idDate(id)||s.created_timestamp*1000,url:`https://x.com/${sRes.h}/status/${id}`,note:'',video:vid,reach:vid?'':v,vv:vid?v:'',reachAuto:!vid,vvAuto:vid,at:Date.now()});n++}
+ renderLog();toast(`أضيف ${n} منشور للسجل`)});
 log.forEach(r=>{r.busy=false});
-renderAccs();update();renderLog();
+renderAccs();fillSel();$('accs').addEventListener('change',fillSel);$('addAcc').addEventListener('click',fillSel);$('accs').addEventListener('click',()=>setTimeout(fillSel));
+update();renderLog();
 fetchAll(log.filter(r=>!r.at&&!r.err));
 }</script>
 </body>
