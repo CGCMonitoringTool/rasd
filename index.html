@@ -101,9 +101,10 @@ tr.out td{background:light-dark(#fff3ea,#2a1c10)}
 </section>
 
 <section class="card" aria-labelledby="h-b">
-<h2 id="h-b">٢. افتح البحث في إكس</h2>
+<h2 id="h-b">٢. احسب أو ابحث</h2>
+<p class="hint" style="margin:0 0 10px"><b>احسب تلقائياً</b> يقرأ منشورات الحسابات المختارة في الفترة، ويعلّم اللي تذكر الجهة، ويحسب العدد والوصول والمشاهدة بدون ما تفتح إكس.</p>
 <p class="q" id="query"></p>
-<div class="row" style="margin-bottom:6px"><a class="btn go" id="goAll" href="#" target="_blank" rel="noopener">ابحث في كل الحسابات</a><button id="copyQ">نسخ عبارة البحث</button></div>
+<div class="row" style="margin-bottom:6px"><button class="go" id="calcAll">احسب تلقائياً</button><a class="btn" id="goAll" href="#" target="_blank" rel="noopener">افتح البحث في إكس</a><button id="copyQ">نسخ عبارة البحث</button></div>
 <p class="hint" style="margin:6px 0 4px">أو ابحث في كل حساب لحاله، يفيد لو كانت النتائج كثيرة:</p>
 <div id="perAcc"></div>
 <p class="hint" style="margin:10px 0 4px">ما طلعت نتائج؟ بعض المنشورات تذكر الجهة بصياغة ثانية أو داخل الصورة بس. افتح كل منشورات الحسابات في الفترة واختر منها يدوياً:</p>
@@ -113,8 +114,8 @@ tr.out td{background:light-dark(#fff3ea,#2a1c10)}
 </div>
 
 <section class="card" style="margin-top:18px" aria-labelledby="h-s">
-<h2 id="h-s">إحصائيات حساب خلال الفترة</h2>
-<p class="hint" style="margin:0 0 10px">تحسب كل منشورات الحساب في الفترة اللي حددتها فوق، بدون الردود وإعادة التغريد، وبدون ما تلصق روابط.</p>
+<h2 id="h-s">النتيجة</h2>
+<p class="hint" style="margin:0 0 10px">تحسب كل منشورات الحسابات في الفترة اللي حددتها فوق، بدون الردود وإعادة التغريد. تقدر تختار حساب واحد من القائمة وتضغط احسب.</p>
 <label class="chip" style="margin:0 0 10px;width:max-content"><input type="checkbox" id="sOnly"> اعرض المحدد بس</label>
 <div class="row"><select id="sAcc" aria-label="الحساب"></select><button class="go" id="sRun">احسب</button><button id="sCopy" hidden>نسخ النتيجة</button><button id="sAdd" hidden>أضف للسجل</button></div>
 <p class="hint" id="sMsg" role="status" style="margin:8px 0 0"></p>
@@ -254,16 +255,10 @@ let sRes=null;
 const norm=t=>AR(String(t||'')).replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[#_]/g,' ').replace(/\s+/g,' ').toLowerCase();
 const mentions=s=>{const txt=norm([s.text,s.raw_text&&s.raw_text.text,s.quote&&s.quote.text].join(' '));const ws=rawTerms().map(norm),h=handleTerm().toLowerCase();
  return ws.some(w=>w&&txt.includes(w))||(h&&txt.includes(h))};
-const fillSel=()=>{const v=$('sAcc').value;$('sAcc').innerHTML=accs.map(a=>`<option value="${esc(a.h)}">@${esc(a.h)}</option>`).join('');if(v)$('sAcc').value=v};
+const fillSel=()=>{const v=$('sAcc').value;$('sAcc').innerHTML='<option value="*">كل الحسابات المختارة</option>'+accs.map(a=>`<option value="${esc(a.h)}">@${esc(a.h)}</option>`).join('');if(v)$('sAcc').value=v};
 async function getList(path){let last;for(const h of HOSTS){try{const r=await tget(h+path);if(r.status===204)return{results:[],cursor:{}};const d=await r.json();if(d&&Array.isArray(d.results))return d;last=new Error('bad')}catch(e){last=e}}throw last||new Error('x')}
-$('sRun').addEventListener('click',async()=>{
- const h=$('sAcc').value,a=$('from').value,b=$('to').value;if(!h||!a||!b)return toast('حدد الحساب والفترة');
- const fromMs=new Date(a+'T00:00:00+03:00').getTime(),toMs=new Date(addDay(b)+'T00:00:00+03:00').getTime();
- $('sRun').disabled=true;$('sOut').innerHTML='';$('sList').innerHTML='';$('sPick').hidden=true;$('sAdd').hidden=$('sCopy').hidden=true;sRes=null;
- const posts=[];let cursor='',pages=0,oldest=Infinity,stop=false,fail='';
- try{
-  while(!stop&&pages<40){pages++;
-   $('sMsg').textContent=`جاري قراءة منشورات @${h}… الصفحة ${pages}، لقيت ${posts.length} منشور في الفترة`;
+async function readAccount(h,fromMs,toMs,onPage){const posts=[];let cursor='',pages=0,oldest=Infinity,stop=false,fail='';
+ try{while(!stop&&pages<40){pages++;onPage(pages,posts.length);
    const d=await getList(`/2/profile/${encodeURIComponent(h)}/statuses?count=100`+(cursor?`&cursor=${encodeURIComponent(cursor)}`:''));
    const list=d.results||[];let idx=0;
    for(const p of list){for(const s of(p.type==='thread'?(p.statuses||[]):[p])){const t=(s.created_timestamp||0)*1000;const first=pages===1&&idx++===0;if(!t)continue;
@@ -271,38 +266,51 @@ $('sRun').addEventListener('click',async()=>{
      const own=((s.author&&s.author.screen_name)||'').toLowerCase()===h.toLowerCase();
      const rp=s.reposted_by&&s.reposted_by.screen_name,reply=s.replying_to&&(s.replying_to.status||s.replying_to.screen_name);
      if(!own||rp||reply)continue;
-     if(t>=fromMs&&t<toMs&&!posts.some(x=>x.id===s.id))posts.push(s)}}
-   const nx=d.cursor&&d.cursor.bottom;
-   if(!list.length||!nx||nx===cursor||oldest<fromMs)stop=true;cursor=nx}
- }catch(e){fail='تعذر الاتصال بخدمة الأرقام'}
- $('sRun').disabled=false;
- if(fail&&!posts.length){$('sMsg').textContent=fail+'. تأكد إنك فاتح الأداة من رابط github.io، وإذا كنت على شبكة العمل جرب بيانات الجوال.';return}
+     if(t>=fromMs&&t<toMs&&!posts.some(x=>x.id===s.id)){s._acc=h;posts.push(s)}}}
+   const nx=d.cursor&&d.cursor.bottom;if(!list.length||!nx||nx===cursor||oldest<fromMs)stop=true;cursor=nx}}
+ catch(e){fail=e&&e.name==='AbortError'?'الخدمة تأخرت بالرد':'تعذر الاتصال بخدمة الأرقام'}
+ return{posts,partial:!!fail||!stop||(oldest>fromMs&&posts.length>0),fail}}
+async function runStats(){
+ const sel=$('sAcc').value,list=sel==='*'?accs.filter(x=>x.on).map(x=>x.h):[sel],a=$('from').value,b=$('to').value;
+ if(!list.length)return toast('اختر حساب واحد على الأقل');if(!a||!b)return toast('حدد الفترة');
+ const fromMs=new Date(a+'T00:00:00+03:00').getTime(),toMs=new Date(addDay(b)+'T00:00:00+03:00').getTime();
+ $('h-s').scrollIntoView({behavior:'smooth',block:'start'});
+ $('sRun').disabled=$('calcAll').disabled=true;$('sOut').innerHTML='';$('sList').innerHTML='';$('sPick').hidden=true;$('sAdd').hidden=$('sCopy').hidden=true;sRes=null;
+ const all=[],notes=[];let failed=0;
+ for(const h of list){const r=await readAccount(h,fromMs,toMs,(pg,n)=>{$('sMsg').textContent=`جاري قراءة منشورات @${h}… الصفحة ${pg}، لقيت ${n} منشور في الفترة`});
+  all.push(...r.posts);if(r.fail&&!r.posts.length){failed++;notes.push(`@${h}: ${r.fail}`)}else if(r.partial)notes.push(`@${h}: ممكن تكون الأرقام ناقصة، قارن العدد مع صفحة الحساب`)}
+ $('sRun').disabled=$('calcAll').disabled=false;
+ if(failed===list.length){$('sMsg').textContent=notes.join(' · ')+'. تأكد إنك فاتح الأداة من رابط github.io، وإذا كنت على شبكة العمل جرب بيانات الجوال.';return}
+ all.sort((x,y)=>y.created_timestamp-x.created_timestamp);
  const sum=x=>x.reduce((n,s)=>n+(typeof s.views==='number'?s.views:0),0),hasT=rawTerms().length||handleTerm();
- sRes={h,a,b,all:posts,sel:new Set(hasT?posts.filter(mentions).map(p=>String(p.id)):[])};
- const vids=posts.filter(isVideo);
- $('sOut').innerHTML=`<div class="stat big"><b>${posts.length}</b><small>كل منشورات الحساب في الفترة</small></div><div class="stat big"><b>${fmt(sum(posts))}</b><small>إجمالي الوصول</small></div><div class="stat big"><b>${fmt(sum(vids))}</b><small>إجمالي مشاهدات الفيديو (${vids.length} فيديو)</small></div>`;
- const partial=fail||(!stop)||(oldest>fromMs&&posts.length),noV=posts.filter(s=>typeof s.views!=='number').length;
- $('sMsg').textContent=(partial?'تنبيه: الخدمة ما رجعت كل منشورات الفترة، فالأرقام ممكن تكون ناقصة. قارن العدد مع صفحة الحساب في إكس. ':'')+(noV?`${noV} منشور بدون رقم مشاهدات. `:'')+`الأرقام وقت الحساب ${new Date().toLocaleString('en-GB',{timeZone:'Asia/Riyadh'})}.`;
- renderPick()});
+ sRes={accs:list,a,b,all,sel:new Set(hasT?all.filter(mentions).map(p=>String(p.id)):[])};
+ const vids=all.filter(isVideo),by={};all.forEach(p=>by[p._acc]=(by[p._acc]||0)+1);
+ $('sOut').innerHTML=`<div class="stat big"><b>${all.length}</b><small>كل المنشورات في الفترة</small></div><div class="stat big"><b>${fmt(sum(all))}</b><small>إجمالي الوصول</small></div><div class="stat big"><b>${fmt(sum(vids))}</b><small>إجمالي مشاهدات الفيديو (${vids.length} فيديو)</small></div>`+(list.length>1?list.map(h=>`<div class="stat"><b>${by[h]||0}</b><small dir="ltr">@${esc(h)}</small></div>`).join(''):'');
+ const noV=all.filter(s=>typeof s.views!=='number').length;
+ $('sMsg').textContent=(notes.length?'تنبيه: '+notes.join(' · ')+'. ':'')+(noV?`${noV} منشور بدون رقم مشاهدات. `:'')+`الأرقام وقت الحساب ${new Date().toLocaleString('en-GB',{timeZone:'Asia/Riyadh'})}.`;
+ if(hasT)$('sOnly').checked=sRes.sel.size>0;
+ renderPick()}
+$('sRun').addEventListener('click',runStats);
+$('calcAll').addEventListener('click',()=>{$('sAcc').value='*';runStats()});
 const thumb=p=>{const m=p.media||{};const x=(m.photos||[])[0]||(m.videos||[])[0]||(m.all||[])[0];const u=x&&(x.thumbnail_url||x.url);return u&&/^https:\/\/pbs\.twimg\.com\//.test(u)?`<img src="${esc(u)}" alt="" loading="lazy" width="72" height="72">`:'<span class="noimg"></span>'};
 function selPosts(){return sRes?sRes.all.filter(p=>sRes.sel.has(String(p.id))):[]}
 function renderSel(){const p=selPosts(),v=p.filter(isVideo),sum=x=>x.reduce((n,s)=>n+(typeof s.views==='number'?s.views:0),0);
  $('sSel').innerHTML=p.length?`<div class="stat"><b>${p.length}</b><small>المحدد (منشورات الجهة)</small></div><div class="stat"><b>${fmt(sum(p))}</b><small>وصول المحدد</small></div><div class="stat"><b>${fmt(sum(v))}</b><small>مشاهدات الفيديو المحدد (${v.length})</small></div>`:'<p class="hint" style="margin:0">علّم على منشورات الجهة من القائمة، وتنحسب أرقامها هنا.</p>';
  $('sAdd').textContent=p.length?`أضف المحدد للسجل (${p.length})`:'أضف الكل للسجل'}
-function renderPick(){if(!sRes)return;const only=$('sOnly').checked,h=sRes.h;
+function renderPick(){if(!sRes)return;const only=$('sOnly').checked;
  const list=only?sRes.all.filter(p=>sRes.sel.has(String(p.id))):sRes.all;
  $('sPick').hidden=!sRes.all.length;
- $('sList').innerHTML=list.map(p=>{const id=String(p.id),txt=String(p.text||'').replace(/\s+/g,' ');return`<li class="${sRes.sel.has(id)?'on':''}"><input type="checkbox" data-sid="${esc(id)}" ${sRes.sel.has(id)?'checked':''} aria-label="اختيار المنشور">${thumb(p)}<div><div class="pt">${esc(txt.slice(0,160))}${txt.length>160?'…':''}</div><div class="pm">${riyadh(p.created_timestamp*1000)}${typeof p.views==='number'?' · '+fmtFull(p.views)+' مشاهدة':''}${isVideo(p)?' · <span class="vid">فيديو</span>':''} · <a href="https://x.com/${esc(h)}/status/${esc(id)}" target="_blank" rel="noopener">افتح</a></div></div></li>`}).join('')||'<li class="hint">ما فيه منشورات محددة. شيل علامة "بس المنشورات اللي تذكر الجهة" وعلّم بيدك.</li>';
+ $('sList').innerHTML=list.map(p=>{const id=String(p.id),txt=String(p.text||'').replace(/\s+/g,' ');const h=p._acc;return`<li class="${sRes.sel.has(id)?'on':''}"><input type="checkbox" data-sid="${esc(id)}" ${sRes.sel.has(id)?'checked':''} aria-label="اختيار المنشور">${thumb(p)}<div><div class="pt">${esc(txt.slice(0,160))}${txt.length>160?'…':''}</div><div class="pm"><span dir="ltr">@${esc(h)}</span> · ${riyadh(p.created_timestamp*1000)}${typeof p.views==='number'?' · '+fmtFull(p.views)+' مشاهدة':''}${isVideo(p)?' · <span class="vid">فيديو</span>':''} · <a href="https://x.com/${esc(h)}/status/${esc(id)}" target="_blank" rel="noopener">افتح</a></div></div></li>`}).join('')||'<li class="hint">ما فيه منشورات محددة. شيل علامة "بس المنشورات اللي تذكر الجهة" وعلّم بيدك.</li>';
  renderSel();$('sAdd').hidden=$('sCopy').hidden=!sRes.all.length}
 $('sList').addEventListener('change',e=>{const id=e.target.dataset.sid;if(!id||!sRes)return;if(e.target.checked)sRes.sel.add(id);else sRes.sel.delete(id);e.target.closest('li').classList.toggle('on',e.target.checked);renderSel()});
 $('sOnly').addEventListener('change',renderPick);
 $('sCopy').addEventListener('click',()=>{if(!sRes)return;const r=sRes,p=selPosts(),use=p.length?p:r.all,v=use.filter(isVideo),sum=x=>x.reduce((n,s)=>n+(typeof s.views==='number'?s.views:0),0);
- const head=p.length?`منشورات @${r.h} عن ${rawTerms()[0]||handleTerm()||'الجهة'}`:`إحصائيات حساب @${r.h} في إكس`;
+ const who=r.accs.map(x=>'@'+x).join(' و'),head=p.length?`منشورات ${who} عن ${rawTerms()[0]||handleTerm()||'الجهة'}`:`إحصائيات ${who} في إكس`;
  const lines=[head,`الفترة: من ${fmtD(r.a)} إلى ${fmtD(r.b)}`,`عدد المنشورات: ${use.length} (منها ${v.length} فيديو)`,`إجمالي الوصول: ${fmtFull(sum(use))} (${fmt(sum(use))})`,`إجمالي مشاهدات الفيديو: ${fmtFull(sum(v))} (${fmt(sum(v))})`];
- if(p.length)lines.push('','الروابط:',...p.map((s,i)=>`${i+1}. ${fmtD(riyadh(s.created_timestamp*1000))}${isVideo(s)?' | فيديو':''}${typeof s.views==='number'?' | '+fmtFull(s.views):''}\nhttps://x.com/${r.h}/status/${s.id}`));
+ if(p.length)lines.push('','الروابط:',...p.map((s,i)=>`${i+1}. ${fmtD(riyadh(s.created_timestamp*1000))} | @${s._acc}${isVideo(s)?' | فيديو':''}${typeof s.views==='number'?' | '+fmtFull(s.views):''}\nhttps://x.com/${s._acc}/status/${s.id}`));
  copy(lines.join('\n'),'تم نسخ النتيجة')});
 $('sAdd').addEventListener('click',()=>{if(!sRes)return;const p=selPosts(),use=p.length?p:sRes.all;let n=0;for(const s of use){const id=String(s.id);if(log.some(r=>r.id===id))continue;const v=typeof s.views==='number'?String(s.views):'',vid=isVideo(s);
- log.push({id,acc:sRes.h,ms:idDate(id)||s.created_timestamp*1000,url:`https://x.com/${sRes.h}/status/${id}`,note:'',video:vid,reach:vid?'':v,vv:vid?v:'',reachAuto:!vid,vvAuto:vid,at:Date.now()});n++}
+ log.push({id,acc:s._acc,ms:idDate(id)||s.created_timestamp*1000,url:`https://x.com/${s._acc}/status/${id}`,note:'',video:vid,reach:vid?'':v,vv:vid?v:'',reachAuto:!vid,vvAuto:vid,at:Date.now()});n++}
  renderLog();toast(`أضيف ${n} منشور للسجل`)});
 log.forEach(r=>{r.busy=false});
 renderAccs();fillSel();$('accs').addEventListener('change',fillSel);$('addAcc').addEventListener('click',fillSel);$('accs').addEventListener('click',()=>setTimeout(fillSel));
