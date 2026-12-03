@@ -104,6 +104,8 @@ tr.out td{background:light-dark(#fff3ea,#2a1c10)}
 <div class="row" style="margin-bottom:6px"><a class="btn go" id="goAll" href="#" target="_blank" rel="noopener">ابحث في كل الحسابات</a><button id="copyQ">نسخ عبارة البحث</button></div>
 <p class="hint" style="margin:6px 0 4px">أو ابحث في كل حساب لحاله، يفيد لو كانت النتائج كثيرة:</p>
 <div id="perAcc"></div>
+<p class="hint" style="margin:10px 0 4px">ما طلعت نتائج؟ بعض المنشورات تذكر الجهة بصياغة ثانية أو داخل الصورة بس. افتح كل منشورات الحسابات في الفترة واختر منها يدوياً:</p>
+<a class="btn" id="goWide" href="#" target="_blank" rel="noopener">كل منشورات الفترة بدون كلمات</a>
 <p class="hint" id="warn"></p>
 </section>
 </div>
@@ -111,9 +113,11 @@ tr.out td{background:light-dark(#fff3ea,#2a1c10)}
 <section class="card" style="margin-top:18px" aria-labelledby="h-s">
 <h2 id="h-s">إحصائيات حساب خلال الفترة</h2>
 <p class="hint" style="margin:0 0 10px">تحسب كل منشورات الحساب في الفترة اللي حددتها فوق، بدون الردود وإعادة التغريد، وبدون ما تلصق روابط.</p>
+<label class="chip" style="margin:0 0 10px;width:max-content"><input type="checkbox" id="sOnly"> بس المنشورات اللي تذكر الجهة المكتوبة فوق</label>
 <div class="row"><select id="sAcc" aria-label="الحساب"></select><button class="go" id="sRun">احسب</button><button id="sCopy" hidden>نسخ النتيجة</button><button id="sAdd" hidden>أضف المنشورات للسجل</button></div>
 <p class="hint" id="sMsg" role="status" style="margin:8px 0 0"></p>
 <div class="stats" id="sOut"></div>
+<ol id="sList" style="margin:0;padding-inline-start:22px;font-size:14px"></ol>
 </section>
 
 <section class="card" style="margin-top:18px" aria-labelledby="h-c">
@@ -150,14 +154,18 @@ const copy=async(txt,msg)=>{try{await navigator.clipboard.writeText(txt);toast(m
 if(f.noRep===false)$('noRep').checked=false;if(f.rt)$('rt').checked=true;
 if(!$('from').value){const t=new Date(),s=new Date();s.setDate(t.getDate()-29);$('from').value=iso(s);$('to').value=iso(t)}
 
-const terms=()=>{const n=$('name').value.split(/[،,]/).map(s=>s.trim()).filter(Boolean).map(s=>s.includes(' ')?'"'+s+'"':s);let h=$('handle').value.trim();if(h){h=h.replace(/^.*x\.com\//,'').replace(/^@?/,'@');n.push(h)}return n};
-const build=froms=>{const t=terms();const p=[];p.push(froms.length>1?'('+froms.map(h=>'from:'+h).join(' OR ')+')':'from:'+froms[0]);if(t.length)p.push(t.length>1?'('+t.join(' OR ')+')':t[0]);const a=$('from').value,b=$('to').value;if(a)p.push('since:'+a);if(b)p.push('until:'+addDay(b));if($('noRep').checked)p.push('-filter:replies');if($('rt').checked)p.push('include:nativeretweets');return p.join(' ')};
+const AR=t=>t.replace(/[ً-ْـ]/g,'');
+const variants=w=>{const b=AR(w),v=new Set([b,b.replace(/[أإآ]/g,'ا')]);if(/ة$/.test(b))v.add(b.replace(/ة$/,'ه'));return[...v]};
+const rawTerms=()=>$('name').value.split(/[،,]/).map(s=>s.trim()).filter(Boolean);
+const handleTerm=()=>{let h=$('handle').value.trim();return h?h.replace(/^.*x\.com\//,'').replace(/^@?/,'@').replace(/[\/?].*$/,''):''};
+const terms=()=>{const n=[];for(const w of rawTerms()){for(const v of variants(w))n.push(v.includes(' ')?'"'+v+'"':v);if(w.includes(' '))n.push('#'+AR(w).replace(/\s+/g,'_'))}const h=handleTerm();if(h)n.push(h);return[...new Set(n)]};
+const build=(froms,wide)=>{const t=wide?[]:terms();const p=[];p.push(froms.length>1?'('+froms.map(h=>'from:'+h).join(' OR ')+')':'from:'+froms[0]);if(t.length)p.push(t.length>1?'('+t.join(' OR ')+')':t[0]);const a=$('from').value,b=$('to').value;if(a)p.push('since:'+a);if(b)p.push('until:'+addDay(b));if($('noRep').checked)p.push('-filter:replies');if($('rt').checked)p.push('include:nativeretweets');return p.join(' ')};
 const url=q=>'https://x.com/search?q='+encodeURIComponent(q)+'&src=typed_query&f=live';
 
 const renderAccs=()=>{$('accs').innerHTML=accs.map((a,i)=>`<label class="chip"><input type="checkbox" data-i="${i}" ${a.on?'checked':''}><span dir="ltr">@${esc(a.h)}</span>${DEF.includes(a.h)?'':`<button class="x" data-del="${i}" aria-label="حذف">×</button>`}</label>`).join('')};
 const update=()=>{const on=accs.filter(a=>a.on).map(a=>a.h);save('accs',accs);save('form',{name:$('name').value,handle:$('handle').value,from:$('from').value,to:$('to').value,noRep:$('noRep').checked,rt:$('rt').checked});
  if(!on.length){$('query').textContent='اختر حساب واحد على الأقل';$('goAll').removeAttribute('href');$('perAcc').innerHTML='';return}
- const q=build(on);$('query').textContent=q;$('goAll').href=url(q);
+ const q=build(on);$('query').textContent=q;$('goAll').href=url(q);$('goWide').href=url(build(on,true));
  $('perAcc').innerHTML=on.map(h=>`<div class="acc"><span>@${esc(h)}</span><a class="btn small" href="${esc(url(build([h])))}" target="_blank" rel="noopener">افتح البحث</a></div>`).join('');
  $('warn').textContent=terms().length?'':'اكتب اسم الجهة أو حسابها عشان يكون البحث عنها.'};
 
@@ -236,12 +244,15 @@ $('copyTsv').addEventListener('click',()=>{if(!log.length)return toast('السج
 /* whole-account stats for the period: reads the account timeline page by page */
 const HOSTS=['https://api.fxtwitter.com','https://api.fixupx.com'];
 let sRes=null;
+const norm=t=>AR(String(t||'')).replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[#_]/g,' ').replace(/\s+/g,' ').toLowerCase();
+const mentions=s=>{const txt=norm([s.text,s.raw_text&&s.raw_text.text,s.quote&&s.quote.text].join(' '));const ws=rawTerms().map(norm),h=handleTerm().toLowerCase();
+ return ws.some(w=>w&&txt.includes(w))||(h&&txt.includes(h))};
 const fillSel=()=>{const v=$('sAcc').value;$('sAcc').innerHTML=accs.map(a=>`<option value="${esc(a.h)}">@${esc(a.h)}</option>`).join('');if(v)$('sAcc').value=v};
 async function getList(path){let last;for(const h of HOSTS){try{const r=await tget(h+path);if(r.status===204)return{results:[],cursor:{}};const d=await r.json();if(d&&Array.isArray(d.results))return d;last=new Error('bad')}catch(e){last=e}}throw last||new Error('x')}
 $('sRun').addEventListener('click',async()=>{
  const h=$('sAcc').value,a=$('from').value,b=$('to').value;if(!h||!a||!b)return toast('حدد الحساب والفترة');
  const fromMs=new Date(a+'T00:00:00+03:00').getTime(),toMs=new Date(addDay(b)+'T00:00:00+03:00').getTime();
- $('sRun').disabled=true;$('sOut').innerHTML='';$('sAdd').hidden=$('sCopy').hidden=true;sRes=null;
+ $('sRun').disabled=true;$('sOut').innerHTML='';$('sList').innerHTML='';$('sAdd').hidden=$('sCopy').hidden=true;sRes=null;
  const posts=[];let cursor='',pages=0,oldest=Infinity,stop=false,fail='';
  try{
   while(!stop&&pages<40){pages++;
@@ -259,13 +270,17 @@ $('sRun').addEventListener('click',async()=>{
  }catch(e){fail='تعذر الاتصال بخدمة الأرقام'}
  $('sRun').disabled=false;
  if(fail&&!posts.length){$('sMsg').textContent=fail+'. تأكد إنك فاتح الأداة من رابط github.io، وإذا كنت على شبكة العمل جرب بيانات الجوال.';return}
+ const only=$('sOnly').checked;if(only&&!rawTerms().length&&!handleTerm()){$('sMsg').textContent='اكتب اسم الجهة أو حسابها فوق عشان أصفي عليها.';return}
+ const all=posts.length;if(only){const keep=posts.filter(mentions);posts.length=0;posts.push(...keep)}
  const vids=posts.filter(isVideo),sum=x=>x.reduce((n,s)=>n+(typeof s.views==='number'?s.views:0),0);
  sRes={h,a,b,posts,vids,reach:sum(posts),vv:sum(vids),noV:posts.filter(s=>typeof s.views!=='number').length};
- $('sOut').innerHTML=`<div class="stat big"><b>${posts.length}</b><small>عدد المنشورات</small></div><div class="stat big"><b>${fmt(sRes.reach)}</b><small>إجمالي الوصول (كل المنشورات)</small></div><div class="stat big"><b>${fmt(sRes.vv)}</b><small>إجمالي مشاهدات الفيديو (${vids.length} فيديو)</small></div>`;
+ $('sOut').innerHTML=`<div class="stat big"><b>${posts.length}</b><small>${only?'منشور يذكر الجهة (من '+all+')':'عدد المنشورات'}</small></div><div class="stat big"><b>${fmt(sRes.reach)}</b><small>إجمالي الوصول (كل المنشورات)</small></div><div class="stat big"><b>${fmt(sRes.vv)}</b><small>إجمالي مشاهدات الفيديو (${vids.length} فيديو)</small></div>`;
  const partial=fail||(!stop)||(oldest>fromMs&&posts.length);
  $('sMsg').textContent=(partial?'تنبيه: الخدمة ما رجعت كل منشورات الفترة، فالأرقام ممكن تكون ناقصة. قارن العدد مع صفحة الحساب في إكس. ':'')+(sRes.noV?`${sRes.noV} منشور بدون رقم مشاهدات. `:'')+`الأرقام وقت الحساب ${new Date().toLocaleString('en-GB',{timeZone:'Asia/Riyadh'})}.`;
- $('sAdd').hidden=$('sCopy').hidden=!posts.length});
-$('sCopy').addEventListener('click',()=>{if(!sRes)return;const r=sRes;copy([`إحصائيات حساب @${r.h} في إكس`,`الفترة: من ${fmtD(r.a)} إلى ${fmtD(r.b)}`,`عدد المنشورات: ${r.posts.length} (منها ${r.vids.length} فيديو)`,`إجمالي الوصول: ${fmtFull(r.reach)} (${fmt(r.reach)})`,`إجمالي مشاهدات الفيديو: ${fmtFull(r.vv)} (${fmt(r.vv)})`].join('\n'),'تم نسخ النتيجة')});
+ $('sList').innerHTML=only?posts.map(p=>`<li><a href="https://x.com/${esc(h)}/status/${esc(p.id)}" target="_blank" rel="noopener" dir="ltr">x.com/${esc(h)}/status/${esc(p.id)}</a> · ${riyadh(p.created_timestamp*1000)}${typeof p.views==='number'?' · '+fmtFull(p.views):''}${isVideo(p)?' · فيديو':''}</li>`).join(''):'';
+ if(only&&!posts.length)$('sMsg').textContent=`ما لقيت منشور يذكر الجهة بالنص بين ${all} منشور في الفترة. ممكن الجهة مذكورة داخل الصورة أو الفيديو بس، فتصفح منشورات الفترة يدوياً.`;
+ sRes.only=only;$('sAdd').hidden=$('sCopy').hidden=!posts.length});
+$('sCopy').addEventListener('click',()=>{if(!sRes)return;const r=sRes;copy([r.only?`منشورات @${r.h} عن ${rawTerms()[0]||handleTerm()}`:`إحصائيات حساب @${r.h} في إكس`,`الفترة: من ${fmtD(r.a)} إلى ${fmtD(r.b)}`,`عدد المنشورات: ${r.posts.length} (منها ${r.vids.length} فيديو)`,`إجمالي الوصول: ${fmtFull(r.reach)} (${fmt(r.reach)})`,`إجمالي مشاهدات الفيديو: ${fmtFull(r.vv)} (${fmt(r.vv)})`].join('\n'),'تم نسخ النتيجة')});
 $('sAdd').addEventListener('click',()=>{if(!sRes)return;let n=0;for(const s of sRes.posts){const id=String(s.id);if(log.some(r=>r.id===id))continue;const v=typeof s.views==='number'?String(s.views):'',vid=isVideo(s);
  log.push({id,acc:sRes.h,ms:idDate(id)||s.created_timestamp*1000,url:`https://x.com/${sRes.h}/status/${id}`,note:'',video:vid,reach:vid?'':v,vv:vid?v:'',reachAuto:!vid,vvAuto:vid,at:Date.now()});n++}
  renderLog();toast(`أضيف ${n} منشور للسجل`)});
