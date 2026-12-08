@@ -122,7 +122,7 @@ tr.out td{background:light-dark(#fff3ea,#2a1c10)}
 <div class="stats" id="sOut"></div>
 <div id="sPick" hidden>
 <h3 style="margin:16px 0 6px;font-size:17px">اختر منشورات الجهة</h3>
-<p class="hint" style="margin:0 0 8px">المنشورات اللي تذكر الجهة بالنص أو المنشن تتعلّم تلقائياً. اللي فيها تاق على الصورة أو الجهة داخل الصورة، علّم عليها بيدك بعد ما تشوف الصورة المصغرة.</p>
+<p class="hint" style="margin:0 0 8px">المنشورات اللي تذكر الجهة بالنص أو المنشن أو فيها <b>تاق للجهة على الصورة</b> تتعلّم تلقائياً. اللي الجهة فيها داخل التصميم بس، علّم عليها بيدك بعد ما تشوف الصورة المصغرة.</p>
 <div class="stats" id="sSel"></div>
 <ul id="sList" class="pl"></ul>
 </div>
@@ -253,8 +253,10 @@ $('copyTsv').addEventListener('click',()=>{if(!log.length)return toast('السج
 const HOSTS=['https://api.fxtwitter.com','https://api.fixupx.com'];
 let sRes=null;
 const norm=t=>AR(String(t||'')).replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[#_]/g,' ').replace(/\s+/g,' ').toLowerCase();
+const tagsOf=s=>{const m=s.media||{},out=[];for(const x of[...(m.all||[]),...(m.photos||[]),...(m.videos||[])])for(const u of(x.tagged_users||[]))if(u&&!out.some(o=>o.screen_name===u.screen_name))out.push(u);return out};
+const tagHit=s=>{const ws=rawTerms().map(norm),h=handleTerm().replace(/^@/,'').toLowerCase();return tagsOf(s).some(u=>(h&&String(u.screen_name||'').toLowerCase()===h)||ws.some(w=>w&&norm(u.name).includes(w)))};
 const mentions=s=>{const txt=norm([s.text,s.raw_text&&s.raw_text.text,s.quote&&s.quote.text].join(' '));const ws=rawTerms().map(norm),h=handleTerm().toLowerCase();
- return ws.some(w=>w&&txt.includes(w))||(h&&txt.includes(h))};
+ return ws.some(w=>w&&txt.includes(w))||(h&&txt.includes(h))||tagHit(s)};
 const fillSel=()=>{const v=$('sAcc').value;$('sAcc').innerHTML='<option value="*">كل الحسابات المختارة</option>'+accs.map(a=>`<option value="${esc(a.h)}">@${esc(a.h)}</option>`).join('');if(v)$('sAcc').value=v};
 async function getList(path){let last;for(const h of HOSTS){try{const r=await tget(h+path);if(r.status===204)return{results:[],cursor:{}};const d=await r.json();if(d&&Array.isArray(d.results))return d;last=new Error('bad')}catch(e){last=e}}throw last||new Error('x')}
 async function readAccount(h,fromMs,toMs,onPage){const posts=[];let cursor='',pages=0,oldest=Infinity,stop=false,fail='';
@@ -300,7 +302,7 @@ function renderSel(){const p=selPosts(),v=p.filter(isVideo),sum=x=>x.reduce((n,s
 function renderPick(){if(!sRes)return;const only=$('sOnly').checked;
  const list=only?sRes.all.filter(p=>sRes.sel.has(String(p.id))):sRes.all;
  $('sPick').hidden=!sRes.all.length;
- $('sList').innerHTML=list.map(p=>{const id=String(p.id),txt=String(p.text||'').replace(/\s+/g,' ');const h=p._acc;return`<li class="${sRes.sel.has(id)?'on':''}"><input type="checkbox" data-sid="${esc(id)}" ${sRes.sel.has(id)?'checked':''} aria-label="اختيار المنشور">${thumb(p)}<div><div class="pt">${esc(txt.slice(0,160))}${txt.length>160?'…':''}</div><div class="pm"><span dir="ltr">@${esc(h)}</span> · ${riyadh(p.created_timestamp*1000)}${typeof p.views==='number'?' · '+fmtFull(p.views)+' مشاهدة':''}${isVideo(p)?' · <span class="vid">فيديو</span>':''} · <a href="https://x.com/${esc(h)}/status/${esc(id)}" target="_blank" rel="noopener">افتح</a></div></div></li>`}).join('')||'<li class="hint">ما فيه منشورات محددة. شيل علامة "بس المنشورات اللي تذكر الجهة" وعلّم بيدك.</li>';
+ $('sList').innerHTML=list.map(p=>{const id=String(p.id),txt=String(p.text||'').replace(/\s+/g,' ');const h=p._acc;return`<li class="${sRes.sel.has(id)?'on':''}"><input type="checkbox" data-sid="${esc(id)}" ${sRes.sel.has(id)?'checked':''} aria-label="اختيار المنشور">${thumb(p)}<div><div class="pt">${esc(txt.slice(0,160))}${txt.length>160?'…':''}</div><div class="pm"><span dir="ltr">@${esc(h)}</span> · ${riyadh(p.created_timestamp*1000)}${typeof p.views==='number'?' · '+fmtFull(p.views)+' مشاهدة':''}${isVideo(p)?' · <span class="vid">فيديو</span>':''}${tagHit(p)?' · <span class="vid" style="background:var(--acc)">تاق بالصورة</span>':''}${tagsOf(p).length?` · <span title="${esc(tagsOf(p).map(u=>'@'+u.screen_name).join(' '))}">تاق: ${esc(tagsOf(p).map(u=>u.name||u.screen_name).slice(0,3).join('، '))}${tagsOf(p).length>3?' +'+(tagsOf(p).length-3):''}</span>`:''} · <a href="https://x.com/${esc(h)}/status/${esc(id)}" target="_blank" rel="noopener">افتح</a></div></div></li>`}).join('')||'<li class="hint">ما فيه منشورات محددة. شيل علامة "بس المنشورات اللي تذكر الجهة" وعلّم بيدك.</li>';
  renderSel();$('sAdd').hidden=$('sCopy').hidden=!sRes.all.length}
 $('sList').addEventListener('change',e=>{const id=e.target.dataset.sid;if(!id||!sRes)return;if(e.target.checked)sRes.sel.add(id);else sRes.sel.delete(id);e.target.closest('li').classList.toggle('on',e.target.checked);renderSel()});
 $('sOnly').addEventListener('change',renderPick);
